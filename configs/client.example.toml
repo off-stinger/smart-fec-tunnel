@@ -1,0 +1,13 @@
+# Smart FEC Tunnel Client Configuration Example (e.g. OpenWrt)
+# Validate before starting:
+#   smart-fec-tunnel client --config /etc/smart-fec/client.toml --check
+
+listen = "127.0.0.1:3333"
+server = "203.0.113.10:443"
+key_id = 1
+key = "replace-with-at-least-32-char-random-secret"
+rate_mbps = 30.0
+flush_ms = 5
+
+# Optional local JSON metrics endpoint (disabled when omitted)
+# metrics_listen = "127.0.0.1:9098"

@@ -1,0 +1,14 @@
+# Smart FEC Tunnel Server Configuration Example
+# Validate before starting:
+#   smart-fec-tunnel server --config /etc/smart-fec/server.toml --check
+
+listen = "0.0.0.0:443"
+upstream = "127.0.0.1:4443"
+keyring = "/etc/smart-fec/server.keys"
+max_sessions = 1024
+session_idle_secs = 120
+rate_mbps = 30.0
+flush_ms = 5
+
+# Optional local JSON metrics endpoint (disabled when omitted)
+# metrics_listen = "127.0.0.1:9099"

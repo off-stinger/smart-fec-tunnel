@@ -1,6 +1,9 @@
-//! Reusable product control-plane primitives.
+//! Smart FEC Tunnel — lightweight, adaptive, encrypted UDP FEC tunnel.
 
-pub mod controller;
-pub mod product_config;
-pub mod quic_auth;
-pub mod quic_relay;
+pub mod client;
+pub mod config;
+pub mod fec;
+pub mod metrics;
+pub mod pacer;
+pub mod protocol;
+pub mod server;

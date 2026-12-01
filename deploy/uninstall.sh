@@ -7,16 +7,15 @@ case "$(uname -s)" in
 esac
 
 if command -v systemctl >/dev/null 2>&1; then
-    systemctl disable --now smart-fec-server smart-warp-balance smart-fec-google-route.timer 2>/dev/null || true
-    rm -f /etc/systemd/system/smart-fec-server.service /etc/systemd/system/smart-warp-balance.service
-    rm -f /etc/systemd/system/smart-fec-google-route.service /etc/systemd/system/smart-fec-google-route.timer
+    systemctl disable --now smart-fec-server 2>/dev/null || true
+    rm -f /etc/systemd/system/smart-fec-server.service
     systemctl daemon-reload
-    echo "Server services removed. Binary and secrets were retained for recovery."
+    echo "Server service removed. Binary and /etc/smart-fec were retained."
 elif [ -x /etc/init.d/smart-fec-client ]; then
     /etc/init.d/smart-fec-client disable || true
     /etc/init.d/smart-fec-client stop || true
     rm -f /etc/init.d/smart-fec-client
-    echo "OpenWrt service removed. Binary and secrets were retained for recovery."
+    echo "OpenWrt service removed. Binary and /etc/smart-fec were retained."
 else
     echo "No installation detected"
 fi

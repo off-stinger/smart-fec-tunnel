@@ -1,20 +1,20 @@
 [package]
 name = "smart-fec-tunnel"
-version = "0.2.0-alpha.9"
+version = "0.3.0-alpha.1"
 edition = "2021"
+description = "Lightweight, adaptive, encrypted UDP FEC tunnel"
 
 [dependencies]
 anyhow = "1"
 blake3 = "1"
-bytes = "1"
 chacha20poly1305 = "0.10"
 clap = { version = "4", features = ["derive", "env"] }
-quinn = "0.11.11"
 rand = "0.8"
 reed-solomon-erasure = "6"
-rustls-pemfile = "2"
-subtle = "2"
-tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
+socket2 = "0.6"
+tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "sync", "macros", "signal", "io-util"] }
+toml = "0.8"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 

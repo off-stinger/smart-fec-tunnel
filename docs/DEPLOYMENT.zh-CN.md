@@ -1,78 +1,66 @@
-# 完整部署流程
+# 部署与运维指南
 
-## 前提
+本文档覆盖 **Smart FEC Tunnel (`0.3.x`)** 的服务端（Linux/systemd）、客户端（OpenWrt/procd）部署、密钥热重载以及可观测性配置。项目仅负责纯 UDP 加密与自适应 FEC 数据面，**sing-box / 分流 / WARP 由用户自行在 sing-box 中配置**。
 
-- 服务端：Linux、systemd、Python 3、sing-box，TCP/443 可由 Reality/VLESS 占用，UDP/443 空闲。
-- 旁路由：OpenWrt/ImmortalWrt、procd、可通过 SSH 管理。
-- 服务端须允许 UDP/443；内部端口 4443、18080、18101-18103 不应暴露公网。
+## 1. 服务端部署（Linux / systemd）
 
-## 1. 准备私密配置
-
-复制 `configs/sing-box-deployment.example.json` 到仓库外，替换全部 `REPLACE_*`。三个 WARP endpoint 推荐使用独立账户/私钥/隧道地址；它们仍共享服务器公网 30 Mbps 上限。
-
-部署规范只描述本项目托管的 TUIC inbound、WARP workers/endpoints/outbound 和路由。合并器不会重写现有日志、DNS、证书、Reality/VLESS 或其他出站。
-
-`route_position` 默认 `first`，示例使用 `last`，让现有域名/IP 特例先命中，再执行通用 TCP/UDP 分流。`route_final` 仅在规范显式提供时修改。
-
-## 2. 执行一键编排
-
-```powershell
-.\deploy\deploy-all.ps1 `
-  -Server root@服务器IP `
-  -OpenWrt root@旁路由IP `
-  -ServerIdentityFile C:\keys\server.pem `
-  -Binary .\smart-fec-tunnel-linux-amd64 `
-  -ServerEndpoint 服务器IP:443 `
-  -FecKey '<至少32字符随机值>' `
-  -FecKeyId 1 `
-  -SingBoxSpec C:\secure\sing-box-deployment.json `
-  -StableGoogleEgress `
-  -RateMbps 30
-```
-
-sing-box 阶段会依次：保存原配置和部署规范、生成候选配置、执行 `sing-box check`、原子替换、重启并检查 active 状态。校验或启动失败时不会继续部署；激活失败会恢复原配置并重启旧服务。
-
-`-FecKeyId` 使用非零整数标识设备。相同设备重复部署会原子更新服务端 keyring 中对应条目，不影响其他设备；每台设备必须使用不同 ID 和随机密钥。省略或传入 `0` 仅用于旧版 V1 迁移，不建议新部署使用。keyring 权限为 `0600`，修改后需重启服务加载。
-
-## 3. 验收
-
-服务端：
+### 一键安装
 
 ```sh
-systemctl is-active sing-box smart-fec-server smart-warp-balance
-ss -lntup | grep -E ':(443|4443|18080|18101|18102|18103)\b'
-journalctl -u sing-box -u smart-fec-server -u smart-warp-balance --since '-10 min' --no-pager
-sing-box check -c /etc/sing-box/config.json
+SMART_FEC_KEY_ID=1 SMART_FEC_KEY='<至少32字符随机密钥>' \
+  sh deploy/server-install.sh ./smart-fec-tunnel 30 127.0.0.1:4443
 ```
 
-旁路由：
+安装脚本会自动：
+1. 生成权限为 `0600` 的 `/etc/smart-fec/server.keys` 与 `/etc/smart-fec/server.toml`；
+2. 执行 `smart-fec-tunnel server --config /etc/smart-fec/server.toml --check` 做启动前校验；
+3. 安装并启用 `smart-fec-server.service`（已配置 `ExecReload=/bin/kill -HUP $MAINPID`）。
+
+### 在线增删设备（SIGHUP 热重载）
+
+编辑 `/etc/smart-fec/server.keys`（每行一条 `<非零整数 key_id> <密钥>`，保持 `chmod 0600`）：
+
+```text
+1 device-router-main-secret-key...
+2 device-laptop-secret-key...
+```
+
+先校验配置，再热重载（**不会断开已在线的会话**）：
 
 ```sh
-/etc/init.d/smart-fec-client status
-logread -e smart-fec
+smart-fec-tunnel server --config /etc/smart-fec/server.toml --check
+systemctl reload smart-fec-server
 ```
 
-确认无误后，再把 Passwall 的 TUIC 服务端改为本机 FEC 监听地址；脚本不会替你切换主链路。
-
-Google 稳定出口维护器每天读取 Google 官方地址列表，排除 Google Cloud 客户网段。只有规则变化时才备份、校验并重启 sing-box；查看状态：
+## 2. 客户端部署（OpenWrt / procd）
 
 ```sh
-systemctl status smart-fec-google-route.timer
-journalctl -u smart-fec-google-route.service --since '-7 days' --no-pager
+SMART_FEC_KEY_ID=1 SMART_FEC_KEY='<与服务端一致的密钥>' \
+  sh deploy/openwrt-install.sh ./smart-fec-tunnel 203.0.113.10:443 30
 ```
 
-## 4. 回滚
+安装后在 OpenWrt 的 Passwall / sing-box 中将 TUIC 节点的目标地址指向 `127.0.0.1:3333`（服务端将解密后的流量转发到 `127.0.0.1:4443` 的 sing-box TUIC inbound）。
 
-sing-box 备份目录为 `/root/smart-fec-sing-box-backup-时间戳/`。手工回滚：
+## 3. 可观测性（可选 JSON 指标）
+
+在 `server.toml` 或 `client.toml` 中取消注释：
+
+```toml
+metrics_listen = "127.0.0.1:9099"
+```
+
+重启后可随时查询链路状态（零外部依赖，仅监听本机回环）：
 
 ```sh
-cp -a /root/smart-fec-sing-box-backup-时间戳/config.json /etc/sing-box/config.json
-sing-box check -c /etc/sing-box/config.json
-systemctl restart sing-box
+curl -s http://127.0.0.1:9099/metrics
 ```
 
-FEC 组件可运行 `deploy/uninstall.sh` 卸载；卸载不会删除 sing-box 配置或备份。
+返回字段包含每个 `key_id` 的 `tx_parity`（当前冗余档）、`bypassed`（是否处于高丢包旁路）、`loss_ppm`、`max_burst`（最大连续丢包）、`rtt_ms`、`fec_recovered_total`、`tx_bytes`、`rx_bytes`。
 
-## 复刻到其他链路
+## 4. 卸载
 
-每条链路使用独立的 FEC 密钥、TUIC 凭据和 WARP 私钥；调整公网端口及所有回环端口，确保不冲突。先在备用节点完成部署和验收，再切换 Passwall。不要把一份含真实私钥的规范复用或提交到 Git。
+```sh
+sh deploy/uninstall.sh
+```
+
+卸载脚本仅移除 systemd/procd 服务单元，保留二进制与 `/etc/smart-fec` 以便回滚。

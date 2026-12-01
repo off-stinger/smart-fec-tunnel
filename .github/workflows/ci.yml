@@ -19,15 +19,13 @@ jobs:
         run: cargo fmt -- --check
       - name: Clippy
         run: cargo clippy --all-targets -- -D warnings
-      - name: Unit tests
+      - name: Unit and FEC integration tests
         run: cargo test
-      - name: sing-box merge tests
-        run: python3 -m unittest tests/test_sing_box_merge.py tests/test_google_stable_route.py
       - name: Deployment script syntax
-        run: bash -n deploy/*.sh && python3 -m json.tool configs/sing-box-deployment.example.json >/dev/null
-      - name: Static build
+        run: sh -n deploy/server-install.sh && sh -n deploy/openwrt-install.sh && sh -n deploy/uninstall.sh
+      - name: Static musl build
         run: cargo build --release --target x86_64-unknown-linux-musl
-      - name: Loss recovery integration test
+      - name: Loopback integration test
         env:
           SMART_FEC_BIN: ./target/x86_64-unknown-linux-musl/release/smart-fec-tunnel
         run: python3 tests/integration_loopback.py
@@ -35,10 +33,6 @@ jobs:
         env:
           SMART_FEC_BIN: ./target/x86_64-unknown-linux-musl/release/smart-fec-tunnel
         run: python3 tests/integration_multiuser.py
-      - name: QUIC carrier integration and reconnect test
-        env:
-          BIN: ./target/x86_64-unknown-linux-musl/release/smart-fec-tunnel
-        run: chmod +x tests/integration_quic_relay.sh && tests/integration_quic_relay.sh
       - uses: actions/upload-artifact@v4
         with:
           name: smart-fec-tunnel-linux-amd64
